@@ -138,6 +138,70 @@ public class WebApiManager
         return Career.Karting.GetVotePackage(currentTrackId);
     }
     
+    public record RankedPoolTrack(int Id, string Name, int Laps);
+
+    private static volatile List<RankedPoolTrack> _rankedPool = new();
+    private static volatile bool _rankedPoolLoaded;
+    private static DateTime _rankedPoolLastAttempt = DateTime.MinValue;
+    private static int _rankedPoolRefreshing;
+
+    public static List<RankedPoolTrack> GetRankedPool()
+    {
+        if (!_rankedPoolLoaded && DateTime.UtcNow - _rankedPoolLastAttempt > TimeSpan.FromMinutes(1))
+            RefreshRankedPoolInBackground();
+
+        return _rankedPool;
+    }
+
+    public static void RefreshRankedPoolInBackground()
+    {
+        if (Interlocked.Exchange(ref _rankedPoolRefreshing, 1) == 1) return;
+
+        Task.Run(() =>
+        {
+            try { RefreshRankedPool(); }
+            finally { Interlocked.Exchange(ref _rankedPoolRefreshing, 0); }
+        });
+    }
+
+    private static void RefreshRankedPool()
+    {
+        _rankedPoolLastAttempt = DateTime.UtcNow;
+        if (string.IsNullOrEmpty(ContentUpdatesURL)) return;
+
+        string xml = MakeRequest(
+            $"{BombdConfig.Instance.ApiURL}/{ContentUpdatesURL}?platform=PS3&content_update_type=RANKED_POOL");
+        if (string.IsNullOrEmpty(xml)) return;   // Web API unreachable, try later
+
+        try
+        {
+            var contentDocument = new XmlDocument();
+            contentDocument.LoadXml(xml);
+            var tags = contentDocument.GetElementsByTagName("data");
+            if (tags.Count == 0) return;   // Web API without ranked pool support fallback case
+
+            var eventDocument = new XmlDocument();
+            eventDocument.LoadXml(Encoding.UTF8.GetString(Convert.FromBase64String(tags[0].InnerText)));
+
+            var pool = new List<RankedPoolTrack>();
+            foreach (XmlElement evt in eventDocument.GetElementsByTagName("event"))
+                pool.Add(new RankedPoolTrack(
+                    int.Parse(evt.GetAttribute("id")),
+                    evt.GetAttribute("name"),
+                    int.Parse(evt.GetAttribute("laps"))));
+
+            _rankedPool = pool;
+            _rankedPoolLoaded = true;
+            Logger.LogInfo<WebApiManager>(pool.Count == 0
+                ? "Ranked pool is empty, using the built-in tracks"
+                : $"Ranked pool loaded: {pool.Count} tracks");
+        }
+        catch (Exception)
+        {
+            Logger.LogError<WebApiManager>("Failed to parse the ranked pool from content updates!");
+        }
+    }
+
     public static SeriesInfo GetTopTrackSeries(int owner, string kartParkHome)
     {
         var info = new SeriesInfo(Platform.ModNation);
@@ -184,6 +248,7 @@ public class WebApiManager
             }
             
             ContentUpdatesURL = tags[0].Attributes["url"].Value;
+            RefreshRankedPoolInBackground();
         }
         catch (Exception)
         {

@@ -289,6 +289,11 @@ public sealed class ServerComm : IDisposable
                 BombdServer.Instance.GameServer.NotifyHotSeatReset();
                 break;
             }
+            case GatewayEvents.RankedPoolReset:
+            {
+                WebApiManager.RefreshRankedPoolInBackground();
+                break;
+            }
         }
     }
     

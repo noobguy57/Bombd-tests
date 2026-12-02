@@ -47,4 +47,8 @@ public static class GatewayEvents
     /// Receive: New hot seat playlist has been set
     /// </summary>
     public const string HotSeatPlaylistReset = "HOT_SEAT_PLAYLIST_RESET";
+    /// <summary>
+    /// Receive: The ranked track pool has changed
+    /// </summary>
+    public const string RankedPoolReset = "RANKED_POOL_RESET";
 }
