@@ -37,6 +37,7 @@ public class GamePlayer
     public bool ListeningForGameEvents;
     
     public float Score = float.PositiveInfinity;
+    public float PercentComplete;
     public int Points;
     public int TotalPoints;
 
@@ -58,6 +59,7 @@ public class GamePlayer
         HasFinishedRace = false;
         Points = 0;
         Score = float.PositiveInfinity;
+        PercentComplete = 0;
     }
 
     public GameGuest? GetGuestByName(string username)

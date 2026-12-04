@@ -1444,6 +1444,7 @@ public class SimServer
                     if (result.OwnerUid != player.State.NameUid) continue;
                     player.HasFinishedRace = result.PercentComplete >= 1.0f;
                     player.Score = result.EventScore;
+                    player.PercentComplete = result.PercentComplete;
                 }
                 player.HasSentRaceResults = true;
                 
@@ -1783,6 +1784,18 @@ public class SimServer
         }
     }
 
+    private static int CompareRaceResults(EventResult a, EventResult z)
+    {
+        bool aDone = a.PercentComplete >= 1.0f, zDone = z.PercentComplete >= 1.0f;
+        if (aDone != zDone) return aDone ? -1 : 1;
+        if (!aDone)
+        {
+            int byProgress = z.PercentComplete.CompareTo(a.PercentComplete);
+            if (byProgress != 0) return byProgress;
+        }
+        return a.EventScore.CompareTo(z.EventScore);
+    }
+
     private string FinalizeEventResults()
     {
         if (_raceSettings == null || Type != ServerType.Competitive || _eventResults.Count < 1) return string.Empty;
@@ -1807,7 +1820,7 @@ public class SimServer
                     break;
             }
         }
-        else _eventResults.Sort((a, z) => a.EventScore.CompareTo(z.EventScore));
+        else _eventResults.Sort(CompareRaceResults);
 
         
         int rank = 0;
@@ -1815,6 +1828,7 @@ public class SimServer
         foreach (EventResult result in _eventResults)
         {
             rank++;
+            Logger.LogDebug<SimServer>($"Rank {rank}: uid={result.OwnerUid} pct={result.PercentComplete:0.000} score={result.EventScore}");
             GamePlayer? player = _players.SingleOrDefault(x => x.State.NameUid == result.OwnerUid);
             if (player == null) continue;
             stats.Add(new PlayerEventStats
@@ -1873,6 +1887,7 @@ public class SimServer
     {
         var racers = _players.Where(p => !p.IsSpectator)
         .OrderBy(p => p.HasFinishedRace ? 0 : 1)
+        .ThenBy(p => p.HasFinishedRace ? 0f : -p.PercentComplete)
         .ThenBy(p => p.Score)
         .ToList();
         for (int i = 0; i < racers.Count; ++i)
