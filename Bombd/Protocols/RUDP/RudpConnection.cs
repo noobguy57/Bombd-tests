@@ -34,6 +34,9 @@ public class RudpConnection : ConnectionBase
 
     private const int MaxBackoff = 4;
 
+    private const int MaxSendsPerTick = 12;
+    private const int MaxResendsPerTick = 4;
+
     private const int MaxReorderAhead = 64;
 
     private const bool EarlyAcks = false; // test to see if the game can handle True, this would allow certain packets to "skip" the line (untested)
@@ -76,6 +79,7 @@ public class RudpConnection : ConnectionBase
     private bool _hasRttSample;
     private int _resendTimeout = InitialResendTime;
     private int _backoff;
+    private uint _lastBackoffIncrease;
 
     private uint _lastDiagnosticsLog;
     private int _resendsSinceLog;
@@ -176,7 +180,7 @@ public class RudpConnection : ConnectionBase
 
             if (State != ConnectionState.Connected || _invalidPackets > MaxInvalidPackets) Disconnect();
             return;
-            
+
         }
 
         _lastReceiveTime = (uint)TimeHelper.LocalTime;
@@ -561,19 +565,31 @@ public class RudpConnection : ConnectionBase
 
         int timeout = Math.Min(_resendTimeout << _backoff, MaxResendTime);
         int resends = 0;
+        int sentThisTick = 0;
 
         foreach (RudpMessage message in _sendBuffer)
         {
+            if (sentThisTick >= MaxSendsPerTick) break;
+
             if (message.SendCount == 0) message.FirstSendTime = time;
             else if (time - message.Timestamp < timeout) continue;
-            else resends++;
+            else
+            {
+                if (resends >= MaxResendsPerTick) continue;
+                resends++;
+            }
 
             message.SendCount++;
             message.Timestamp = time;
             _server.Send(this, message.GetArraySegment());
+            sentThisTick++;
         }
 
-        if (resends > 0 && _backoff < MaxBackoff) _backoff++;
+        if (resends > 0 && _backoff < MaxBackoff && time - _lastBackoffIncrease >= timeout)
+        {
+            _backoff++;
+            _lastBackoffIncrease = time;
+        }
         _resendsSinceLog += resends;
 
         if (_ackList.Count > 0)
