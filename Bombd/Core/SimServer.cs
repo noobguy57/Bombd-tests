@@ -58,6 +58,7 @@ public class SimServer
     private int _raceStateEndTime;
     private float _pausedTimeRemaining;
     private string _destination = Destination.GameRoom;
+    private int _lastPlayerStatesSignature;
 
     private readonly Dictionary<int, int> _gridOrder = new();
     
@@ -1995,7 +1996,20 @@ public class SimServer
             }
             case RoomState.RaceInProgress:
             {
-                Logger.LogDebug<SimServer>($"RaceState={RaceState} PlayerStates=[{string.Join(",", _players.Select(x => $"{{Username,{x.Username},IsSpectator={x.IsSpectator},StateFlags={x.State.Flags}}}"))}]");
+                var stateHash = new HashCode();
+                stateHash.Add(RaceState);
+                foreach (GamePlayer p in _players)
+                {
+                    stateHash.Add(p.Username);
+                    stateHash.Add(p.IsSpectator);
+                    stateHash.Add(p.State.Flags);
+                }
+                int playerStatesSignature = stateHash.ToHashCode();
+                if (playerStatesSignature != _lastPlayerStatesSignature)
+                {
+                    _lastPlayerStatesSignature = playerStatesSignature;
+                    Logger.LogDebug<SimServer>($"RaceState={RaceState} PlayerStates=[{string.Join(",", _players.Select(x => $"{{Username,{x.Username},IsSpectator={x.IsSpectator},StateFlags={x.State.Flags}}}"))}]");
+                }
                 switch (RaceState)
                 {
                     case RaceState.LoadingIntoRace:

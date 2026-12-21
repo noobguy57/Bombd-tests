@@ -35,11 +35,11 @@ public class RudpConnection : ConnectionBase
     private const int MaxBackoff = 4;
 
     private const int MaxSendsPerTick = 12;
-    private const int MaxResendsPerTick = 4;
+    private const int MaxResendsPerTick = 8;
 
     private const int MaxReorderAhead = 64;
 
-    private const bool EarlyAcks = false; // test to see if the game can handle True, this would allow certain packets to "skip" the line (untested)
+    private const bool EarlyAcks = true; // currently testing
 
     private const int DiagnosticsInterval = 2000; // buffer so logs don't get spammed
 
