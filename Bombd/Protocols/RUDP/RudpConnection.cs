@@ -36,9 +36,12 @@ public class RudpConnection : ConnectionBase
 
     private const int MaxReorderAhead = 64;
 
-    private const bool EarlyAcks = false; // test to see if the game can handle True, this would allow certain packets to "skip" the line
+    private const bool EarlyAcks = false; // test to see if the game can handle True, this would allow certain packets to "skip" the line (untested)
 
     private const int DiagnosticsInterval = 2000; // buffer so logs don't get spammed
+
+    private const int MaxInvalidPackets = 500;
+    private int _invalidPackets;
 
     
     private readonly List<RudpAckRecord> _ackList = new(16);
@@ -163,14 +166,20 @@ public class RudpConnection : ConnectionBase
     internal void OnData(ArraySegment<byte> data)
     {
         if (State == ConnectionState.Disconnected) return;
-        _lastReceiveTime = (uint)TimeHelper.LocalTime;
 
         if (!VerifyPacket(data))
         {
-            Logger.LogInfo<RudpConnection>("Got invalid packet. Dropping connection.");
-            Disconnect();
+            _invalidPackets++;
+            if (_invalidPackets <= 5 || _invalidPackets % 100 == 0)
+                Logger.LogInfo<RudpConnection>($"{Username} ({Endpoint}): invalid packet #{_invalidPackets} " +
+                    $"(type {(data.Count > 0 ? data[0] : -1)}, {data.Count} bytes, state {State}).");
+
+            if (State != ConnectionState.Connected || _invalidPackets > MaxInvalidPackets) Disconnect();
             return;
+            
         }
+
+        _lastReceiveTime = (uint)TimeHelper.LocalTime;
 
         int offset = data.Offset;
         byte[] buffer = data.Array!;
@@ -234,7 +243,7 @@ public class RudpConnection : ConnectionBase
     {
         if (protocol != PacketType.Handshake)
         {
-            Logger.LogInfo<RudpConnection>($"Expected handshake packet, instead got {protocol}. Disconnecting.");
+            Logger.LogInfo<RudpConnection>($"{Endpoint}: expected handshake packet, instead got {protocol}. Disconnecting.");
             Disconnect();
             return;
         }
@@ -542,7 +551,8 @@ public class RudpConnection : ConnectionBase
 
         if (time >= _lastReceiveTime + PacketTimeout)
         {
-            Logger.LogDebug<RudpConnection>("Connection timed out. Disconnecting.");
+            Logger.LogInfo<RudpConnection>($"{Username} ({Endpoint}): no packets for {time - _lastReceiveTime}ms " + 
+            $"(rtt {_smoothedRtt:0}ms, {_sendBuffer.Count} unacked, {_pendingSend.Count} queued). Timed out.");
             Disconnect();
             return;
         }

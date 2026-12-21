@@ -170,22 +170,21 @@ public class SslConnection : ConnectionBase
             PacketType type;
             try
             {
-                using (var cTokenSrc = CreateCancellationTokenTimeout(readTimeout))
+                int headerRead = 0;
+                while (headerRead < MessageHeaderSize)
                 {
-                    int len = await _sslStream.ReadAsync(_recv.AsMemory(0, MessageHeaderSize), cTokenSrc.Token);
-
-                    // Socket has been shutdown on the other side
-                    if (len == 0)
+                    using (var cTokenSrc = CreateCancellationTokenTimeout(readTimeout))
                     {
-                        Disconnect();
-                        return;
-                    }
+                        int len = await _sslStream.ReadAsync(_recv.AsMemory(headerRead, MessageHeaderSize - headerRead), cTokenSrc.Token);
 
-                    if (len != MessageHeaderSize)
-                    {
-                        Logger.LogError<SslConnection>("Received message with invalid header. Closing connection.");
-                        Disconnect();
-                        return;
+                        // Socket has been shutdown on the other side
+                        if (len == 0)
+                        {
+                            Disconnect();
+                            return;
+                        }
+
+                        headerRead += len;
                     }
                 }
 
@@ -221,8 +220,7 @@ public class SslConnection : ConnectionBase
             }
             catch (Exception e)
             {
-                Logger.LogError<SslConnection>("An error occurred while reading from socket. Closing connection.");
-                Logger.LogDebug<SslConnection>(e.ToString());
+                Logger.LogInfo<SslConnection>($"{Username}: SSL read failed ({e.GetType().Name}: {e.Message}). Closing connection.");
                 Disconnect();
                 return;
             }

@@ -90,7 +90,10 @@ public abstract class BombdService
             {
                 while (await timer.WaitForNextTickAsync())
                 {
+                    long tickStart = TimeHelper.LocalTime;
                     _server.Tick();
+                    long took = TimeHelper.LocalTime - tickStart;
+                    if (took > 250) Logger.LogInfo(_type, $"Slow tick: {took}ms");
                 }
             }
         });
