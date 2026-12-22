@@ -20,7 +20,7 @@ public class RudpConnection : ConnectionBase
     // Using a higher timeout because Karting at least doesn't
     // seem to send keep alive packets while the game is loading a level,
     // so disconnections are common with a smaller timeout.
-    private const int PacketTimeout = 30_000;
+    private const int PacketTimeout = 65_000;
 
     private const int MaxNetcodeSize = 0xFFFF;
     private const int MaxGamedataSize = 0x7FFFFF;
