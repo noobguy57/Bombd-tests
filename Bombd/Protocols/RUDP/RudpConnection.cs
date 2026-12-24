@@ -91,6 +91,7 @@ public class RudpConnection : ConnectionBase
         _server = server;
         Endpoint = endpoint;
         State = ConnectionState.WaitingForHandshake;
+        _lastReceiveTime = (uint)TimeHelper.LocalTime;
     }
 
     public EndPoint Endpoint { get; }
